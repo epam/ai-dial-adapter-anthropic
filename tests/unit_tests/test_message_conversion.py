@@ -224,6 +224,50 @@ async def test_empty_assistant_message_with_claude_state_is_kept(
     ]
 
 
+async def test_attachments_of_assistant_message_with_state_are_not_downloaded(
+    adapter: Adapter,
+):
+    # Downloading this attachment would fail the request.
+    message = AIRegularMessage(
+        content="Hello",
+        custom_content=CustomContent(
+            attachments=[
+                Attachment(type="image/png", url="http://[::1/image.png")
+            ],
+            state={"claude_message_content": [_text("Hello")]},
+        ),
+    )
+    request = await adapter._prepare_claude_request(
+        AdapterRequest(messages=prompt(user("Hi"), message, user("Hi")))
+    )
+    assert request.claude_messages == [
+        {"role": "user", "content": [_text("Hi")]},
+        {"role": "assistant", "content": [_text("Hello")]},
+        {"role": "user", "content": [_text("Hi")]},
+    ]
+    assert request.resources == []
+
+
+async def test_attachments_of_assistant_message_with_invalid_state_are_downloaded(
+    adapter: Adapter,
+):
+    message = AIRegularMessage(
+        content="Hello",
+        custom_content=CustomContent(
+            attachments=[
+                Attachment(type="image/png", url="http://[::1/image.png")
+            ],
+            state={"claude_message_content": [{"type": "no-such-block"}]},
+        ),
+    )
+    with pytest.raises(
+        ValidationError, match="Invalid file URL: http://\\[::1/image.png"
+    ):
+        await adapter._prepare_claude_request(
+            AdapterRequest(messages=prompt(user("Hi"), message, user("Hi")))
+        )
+
+
 @pytest.mark.parametrize(
     "state",
     [

@@ -172,16 +172,17 @@ async def _get_claude_blocks(
             )
 
         case AIRegularMessage():
-            content = await handlers.process_attachments(message)
-
             # Take the message content from the state if possible,
             # since it may include certain content blocks that
             # are missing from the DIAL message itself,
             # such as thinking signatures and redacted thinking blocks.
+            # The attachments of such a message (e.g. web search results)
+            # are not downloaded: they are superseded by the state,
+            # and a page that is no longer available must not fail the request.
             if state := get_message_content_from_state(message_idx, message):
-                content.payload = state
+                return WithResources(payload=state)
 
-            return content
+            return await handlers.process_attachments(message)
 
         case AIToolCallMessage():
             blocks = [create_tool_use_block(call) for call in message.calls]
