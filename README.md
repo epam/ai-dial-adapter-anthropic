@@ -631,6 +631,14 @@ mount_anthropic_api(app, get_client)
 
 The passthrough is mounted at `/anthropic` by default; pass `path=...` to change it. The `get_client` argument may also be a plain client instance instead of a factory.
 
+The passthrough relies on the host application to strip hop-by-hop and `server`/`date` headers relayed from the upstream. A `DIALApp` does it out of the box; a plain FastAPI/Starlette host must install the middleware itself:
+
+```python
+from aidial_sdk import NonForwardableHeadersMiddleware
+
+app.add_middleware(NonForwardableHeadersMiddleware)
+```
+
 ### Proxied endpoints
 
 The following Anthropic endpoints are forwarded (relative to the mount path):

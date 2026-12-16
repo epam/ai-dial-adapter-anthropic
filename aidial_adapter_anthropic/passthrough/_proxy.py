@@ -19,6 +19,7 @@ from http import HTTPStatus
 from typing import TypeVar
 
 import httpx
+from aidial_sdk import strip_stale_content_headers
 from anthropic import AsyncAnthropicBedrock
 from fastapi import FastAPI, Request
 from fastapi.responses import Response, StreamingResponse
@@ -33,8 +34,6 @@ from aidial_adapter_anthropic.passthrough._helpers import (
     build_request_headers,
     is_streaming_request,
     sse_to_bytes_iterator,
-    strip_content_headers,
-    strip_non_forwardable_headers,
     typecast_request_body,
 )
 from aidial_adapter_anthropic.passthrough._logging import logging_decorator
@@ -98,8 +97,6 @@ async def _proxy(
             # costs cache hits, it must never fail the request.
             _log.exception("Failed to compute the DIAL cache headers.")
 
-    strip_non_forwardable_headers(response.headers)
-
     if is_streaming:
 
         async def _stream() -> AsyncIterator[bytes]:
@@ -114,7 +111,7 @@ async def _proxy(
             # The legacy Bedrock backend streams in the AWS event stream format
             # rather than SSE, so it must be decoded and re-encoded as SSE.
             response.headers["Content-Type"] = "text/event-stream"
-            strip_content_headers(response.headers)
+            strip_stale_content_headers(response.headers)
             stream = sse_to_bytes_iterator(bedrock_stream_to_sse(stream))
 
         return StreamingResponse(
@@ -125,7 +122,7 @@ async def _proxy(
 
     else:
         content = await response.aread()
-        strip_content_headers(response.headers)
+        strip_stale_content_headers(response.headers)
         return Response(
             content=content,
             status_code=response.status_code,

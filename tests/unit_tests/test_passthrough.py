@@ -11,15 +11,18 @@ import logging
 import anthropic
 import httpx
 import pytest
+from aidial_sdk import DIALApp
 from anthropic._models import FinalRequestOptions
 from anthropic.types.messages import MessageBatch
 
+from aidial_adapter_anthropic.passthrough import mount_anthropic_api
 from aidial_adapter_anthropic.passthrough._request_body import RequestBody
 from tests.unit_tests.anthropic_mocks import (
     BASE_MESSAGES_REQUEST,
     MESSAGES_REQUEST,
     AnthropicAPIMock,
     AnthropicMocker,
+    asgi_client,
     assert_unsupported_endpoint,
     read_fixture,
     split_sse_events,
@@ -407,8 +410,16 @@ class TestNonForwardableHeadersStripped:
 
         mocker.mock(_Mock())
 
-    async def test_http_client(self, http_client: httpx.AsyncClient):
-        response = await http_client.post("/v1/messages", json=MESSAGES_REQUEST)
+    async def test_dial_app_host(self, mocker: AnthropicMocker):
+        # The strip is done by the SDK's NonForwardableHeadersMiddleware, which
+        # DIALApp installs and which covers the mounted passthrough sub-app.
+        app = DIALApp()
+        mount_anthropic_api(app, mocker.make_client())
+
+        async with asgi_client(app) as http_client:
+            response = await http_client.post(
+                "/anthropic/v1/messages", json=MESSAGES_REQUEST
+            )
 
         assert response.status_code == 200
         # The relayed body gets a fresh content-length from the ASGI server;
