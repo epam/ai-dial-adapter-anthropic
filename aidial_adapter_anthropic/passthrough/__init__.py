@@ -16,6 +16,10 @@ Typical usage::
 
     mount_anthropic_api(app, get_client)
 
+A plain FastAPI/Starlette host must also install
+``aidial_sdk.NonForwardableHeadersMiddleware`` (``DIALApp`` does it itself):
+the passthrough relies on it to strip the upstream's hop-by-hop headers.
+
 Adapting a request to what its upstream cloud actually implements (dropping
 beta flags and server tools the backend has no support for) needs no
 configuration: it follows from the client the factory returns.

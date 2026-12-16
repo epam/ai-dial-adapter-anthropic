@@ -11,7 +11,6 @@ from collections.abc import AsyncIterator
 from enum import Enum
 from typing import Any, Literal, TypeGuard, assert_never, overload
 
-import httpx
 from anthropic._streaming import ServerSentEvent
 from anthropic.types.beta.message_count_tokens_params import (
     MessageCountTokensParams,
@@ -123,46 +122,6 @@ async def sse_to_bytes_iterator(
 ) -> AsyncIterator[bytes]:
     async for event in events:
         yield _show_sse_event(event).encode()
-
-
-def strip_content_headers(response_headers: httpx.Headers) -> None:
-    # The adapter decodes the response body before forwarding it, so the
-    # Content-Encoding header no longer applies. Leaving it would cause the
-    # downstream client to attempt a second decompression and fail.
-    response_headers.pop("Content-Encoding", None)
-    # Content-Length reflected the compressed size; after decoding it no longer
-    # matches the body, so drop it and let the framework recompute it.
-    # And even when the content was uncompressed to begin with,
-    # the content length can change do to the SSE reformatting.
-    response_headers.pop("Content-Length", None)
-
-
-# Hop-by-hop headers (RFC 9110 7.6.1) describe the upstream connection, not
-# the response this app sends. Relaying "transfer-encoding" is the harmful one:
-# the ASGI server computes its own "content-length" for the relayed body, and
-# a message carrying both is rejected by a strict HTTP parser (RFC 9112 6.2) -
-# DIAL Core being one.
-_HOP_BY_HOP_HEADERS = {
-    "connection",
-    "keep-alive",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "te",
-    "trailer",
-    "transfer-encoding",
-    "upgrade",
-}
-
-# The ASGI server prepends its own "server" and "date" to every response.
-# Both are singleton fields (RFC 9110 5.6.6), so the upstream's copy must go.
-_SERVER_MANAGED_HEADERS = {"server", "date"}
-
-_NON_FORWARDABLE_HEADERS = _HOP_BY_HOP_HEADERS | _SERVER_MANAGED_HEADERS
-
-
-def strip_non_forwardable_headers(response_headers: httpx.Headers) -> None:
-    for header in _NON_FORWARDABLE_HEADERS:
-        response_headers.pop(header, None)
 
 
 def build_request_headers(headers: StarletteHeaders) -> dict[str, str]:
